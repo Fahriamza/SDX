@@ -1,0 +1,82 @@
+name: build-flutter
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobId:
+        description: "ID job dari bot"
+        required: true
+        type: string
+      userId:
+        description: "ID user (opsional)"
+        required: false
+        type: string
+        default: "0"
+      payload:
+        description: "JSON payload dari bot"
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baca payload
+        id: p
+        env:
+          PAYLOAD: ${{ inputs.payload }}
+        run: |
+          printf '%s' "$PAYLOAD" > payload.json
+          echo "url=$(jq -r '.url' payload.json)" >> $GITHUB_OUTPUT
+          echo "build_type=$(jq -r '.buildType // "release"' payload.json)" >> $GITHUB_OUTPUT
+          echo "perf_mode=$(jq -r '.perfMode // "fast"' payload.json)" >> $GITHUB_OUTPUT
+          echo "engine=$(jq -r '.engine // "flutter"' payload.json)" >> $GITHUB_OUTPUT
+
+      - name: Download project
+        env:
+          URL: ${{ steps.p.outputs.url }}
+        run: |
+          curl -fL "$URL" -o project.zip
+          mkdir -p project
+          unzip -q project.zip -d project
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        if: steps.p.outputs.engine != 'native'
+        with:
+          channel: stable
+          cache: true
+
+      - name: Pub get
+        if: steps.p.outputs.engine != 'native'
+        working-directory: project
+        run: flutter pub get
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build APK
+        id: build
+        env:
+          BUILD_TYPE: ${{ steps.p.outputs.build_type }}
+          PERF_MODE: ${{ steps.p.outputs.perf_mode }}
+          ENGINE: ${{ steps.p.outputs.engine }}
+          PROJECT_DIR: project
+        run: bash scripts/build-profile.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ inputs.jobId }}
+          path: project/build/app/outputs/flutter-apk/*.apk
