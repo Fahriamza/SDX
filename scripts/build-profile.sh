@@ -69,21 +69,24 @@ upgrade_agp_version() {
   local dir="$1"
   local f
 
-  # Template baru: plugins block di settings.gradle(.kts)
-  f="$(find "$dir" -maxdepth 6 \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) 2>/dev/null | xargs grep -l 'com\.android\.application' 2>/dev/null | head -n1 || true)"
-  if [ -n "$f" ]; then
+  # Template baru: plugins block di semua settings.gradle(.kts) yang memuat AGP
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
     echo "▶ Memaksa AGP (plugins block) -> $MIN_AGP ($f)"
-    sed -i -E "s#(com\.android\.application[^\"']*version[[:space:]]+)(['\"])[0-9]+(\.[0-9]+)*\2#\1\2${MIN_AGP}\2#" "$f"
-  fi
+    sed -i -E "s#(com\.android\.application.*version[[:space:]]+)([\"'])[0-9]+(\.[0-9]+)*\2#\1\2${MIN_AGP}\2#" "$f"
+    grep -q "\"$MIN_AGP\"" "$f" || echo "⚠ AGP tidak berhasil diganti di $f" >&2
+  done < <(find "$dir" -maxdepth 6 \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) 2>/dev/null | xargs -r grep -l 'com\.android\.application' 2>/dev/null || true)
 
-  # Template lama: classpath com.android.tools.build:gradle:X di build.gradle top-level
-  f="$(find "$dir" -maxdepth 6 -name 'build.gradle' 2>/dev/null | xargs grep -l 'com\.android\.tools\.build:gradle:' 2>/dev/null | head -n1 || true)"
-  if [ -n "$f" ]; then
+  # Template lama: classpath com.android.tools.build:gradle:X
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
     echo "▶ Memaksa AGP (classpath) -> $MIN_AGP ($f)"
     sed -i -E "s#(com\.android\.tools\.build:gradle:)[0-9]+(\.[0-9]+)*#\1${MIN_AGP}#" "$f"
-  fi
-}
+  done < <(find "$dir" -maxdepth 6 \( -name 'build.gradle' -o -name 'build.gradle.kts' \) 2>/dev/null | xargs -r grep -l 'com\.android\.tools\.build:gradle:' 2>/dev/null || true)
 
+  # Diagnosa: tampilkan semua versi AGP yang tersisa di project
+  grep -rn "com.android.application\|com.android.tools.build:gradle" "$dir" --include=*.gradle --include=*.kts 2>/dev/null || true
+}
 
 # ═══ ENGINE NATIVE (Android Gradle: gradlew assemble<Type>) ═══════════════════
 if [ "$ENGINE" = "native" ]; then
