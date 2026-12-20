@@ -92,8 +92,7 @@ fix_project_gradle_properties() {
 }
 
 # ── Paksa versi Gradle wrapper proyek ke versi minimum ─────────────────────
-MIN_GRADLE="9.3.1"
-upgrade_gradle_wrapper() {
+MIN_GRADLE="8.14" upgrade_gradle_wrapper() {
   local dir="$1"
   local wrapper
   wrapper="$(find "$dir" -maxdepth 6 -path '*/gradle/wrapper/gradle-wrapper.properties' 2>/dev/null | head -n1 || true)"
@@ -107,8 +106,7 @@ upgrade_gradle_wrapper() {
 }
 
 # ── Paksa versi Android Gradle Plugin (AGP) ke versi minimum ───────────────
-MIN_AGP="9.1.1"
-upgrade_agp_version() {
+MIN_AGP="8.12.0" upgrade_agp_version() {
   local dir="$1"
   local f
 
